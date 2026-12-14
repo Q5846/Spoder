@@ -1,0 +1,347 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>六足蜘蛛机器人 · 遥控台</title>
+<style>
+  :root {
+    --bg: #0d1117; --panel: #161b22; --panel2: #1c2230; --border: #30363d;
+    --text: #e6edf3; --muted: #8b949e; --accent: #2f81f7; --accent2: #3fb950;
+    --warn: #f85149; --amber: #d29922; --cyan: #39c5cf;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    background: var(--bg); color: var(--text);
+    font-family: "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+    min-height: 100vh; padding: 16px;
+  }
+  h1 { font-size: 18px; font-weight: 600; letter-spacing: .5px; }
+  .sub { color: var(--muted); font-size: 12px; margin-top: 2px; }
+  header {
+    display: flex; align-items: center; justify-content: space-between;
+    flex-wrap: wrap; gap: 12px; margin-bottom: 16px;
+    border-bottom: 1px solid var(--border); padding-bottom: 12px;
+  }
+  .conn-bar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--warn); box-shadow: 0 0 8px var(--warn); }
+  .dot.on { background: var(--accent2); box-shadow: 0 0 8px var(--accent2); }
+  button, select, input {
+    background: var(--panel2); color: var(--text); border: 1px solid var(--border);
+    border-radius: 8px; padding: 8px 12px; font-size: 13px; cursor: pointer;
+    font-family: inherit; transition: .15s;
+  }
+  button:hover { border-color: var(--accent); }
+  button:active { transform: translateY(1px); }
+  input { cursor: text; width: 90px; }
+  .layout { display: grid; grid-template-columns: 1.1fr 1fr; gap: 16px; }
+  @media (max-width: 900px) { .layout { grid-template-columns: 1fr; } }
+  .panel {
+    background: var(--panel); border: 1px solid var(--border);
+    border-radius: 12px; padding: 16px;
+  }
+  .panel h2 {
+    font-size: 13px; color: var(--muted); text-transform: uppercase;
+    letter-spacing: 1px; margin-bottom: 12px; font-weight: 600;
+  }
+  .group { margin-bottom: 16px; }
+  .group-title { font-size: 12px; color: var(--cyan); margin-bottom: 8px; font-weight: 600; }
+  .grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+  .grid.three { grid-template-columns: repeat(3, 1fr); }
+  .btn {
+    padding: 14px 6px; font-size: 13px; text-align: center; border-radius: 10px;
+    background: var(--panel2); border: 1px solid var(--border); user-select: none;
+    display: flex; flex-direction: column; gap: 3px; align-items: center;
+  }
+  .btn .key { font-size: 11px; color: var(--muted); font-family: monospace; }
+  .btn.move:hover { border-color: var(--accent); }
+  .btn.arm { background: #2a1f33; }
+  .btn.arm:hover { border-color: #bc8cff; }
+  .btn.mode-on { background: #0f2e1a; border-color: var(--accent2); }
+  .btn.mode-off { background: #2e1f0f; border-color: var(--amber); }
+  .btn.stop { background: #3a0d0d; border-color: var(--warn); color: #ffb3b3; font-weight: 700; }
+  .btn.stop:hover { background: #5a1010; }
+  .btn.posture { background: #16233a; }
+  .btn.posture:hover { border-color: #6ea8fe; }
+  .mode-row { display: flex; gap: 8px; }
+  .mode-row .btn { flex: 1; }
+  .status-cards { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 14px; }
+  .card { background: var(--panel2); border: 1px solid var(--border); border-radius: 10px; padding: 10px; }
+  .card .label { font-size: 11px; color: var(--muted); }
+  .card .value { font-size: 16px; font-weight: 600; margin-top: 4px; }
+  .value.good { color: var(--accent2); } .value.bad { color: var(--warn); }
+  .value.warn { color: var(--amber); } .value.info { color: var(--accent); }
+  .terminal {
+    background: #0a0d12; border: 1px solid var(--border); border-radius: 10px;
+    height: 300px; overflow-y: auto; padding: 10px; font-family: monospace;
+    font-size: 12px; line-height: 1.5; color: #9ecbff;
+  }
+  .terminal .line { white-space: pre-wrap; word-break: break-all; }
+  .terminal .sys { color: var(--muted); }
+  .terminal .tx { color: var(--amber); }
+  .terminal .err { color: var(--warn); }
+  .terminal .ok { color: var(--accent2); }
+  .footer { margin-top: 12px; font-size: 11px; color: var(--muted); }
+  .kbd { font-family: monospace; background: var(--panel2); padding: 1px 5px; border-radius: 4px; border: 1px solid var(--border); }
+  .seg { display: flex; gap: 6px; }
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>🕷 六足蜘蛛机器人 · 遥控台</h1>
+    <div class="sub">LoRa(UART4) 双向链路 · 指令上行 + 遥测下行 · STM32F407VET</div>
+  </div>
+  <div class="conn-bar">
+    <span class="dot" id="connDot"></span>
+    <span id="connText" style="font-size:13px;">未连接</span>
+    <div class="seg">
+      <select id="mode" title="连接模式">
+        <option value="serial">Web Serial</option>
+        <option value="ws">WebSocket</option>
+      </select>
+    </div>
+    <input id="baud" value="115200" title="波特率 (LoRa 链路 = 115200)">
+    <input id="wsUrl" value="ws://localhost:8080" style="width:160px; display:none;" title="WebSocket 地址">
+    <button id="connectBtn">连接</button>
+    <button id="clearBtn">清屏</button>
+  </div>
+</header>
+
+<div class="layout">
+  <!-- ============ 左：控制 ============ -->
+  <div class="panel">
+    <h2>状态切换</h2>
+    <div class="mode-row">
+      <div class="btn mode-on" data-cmd="O">▶ 启动自主<br><span class="key">O</span></div>
+      <div class="btn mode-off" data-cmd="P">■ 停止自主<br><span class="key">P</span></div>
+      <div class="btn stop" data-cmd="x">⏹ 急停<br><span class="key">x</span></div>
+    </div>
+    <div class="sub" style="margin:8px 0 4px;">蓝牙通道等效指令：<span class="kbd">AU</span> 启动 / <span class="kbd">AT</span> 停止</div>
+
+    <h2 style="margin-top:18px;">运动控制</h2>
+    <div class="group">
+      <div class="group-title">行走</div>
+      <div class="grid">
+        <div class="btn move" data-cmd="a">前进<span class="key">a</span></div>
+        <div class="btn move" data-cmd="b">后退<span class="key">b</span></div>
+        <div class="btn move" data-cmd="e">快进<span class="key">e</span></div>
+        <div class="btn move" data-cmd="f">快退<span class="key">f</span></div>
+      </div>
+    </div>
+    <div class="group">
+      <div class="group-title">转向</div>
+      <div class="grid">
+        <div class="btn move" data-cmd="g">右转<span class="key">g</span></div>
+        <div class="btn move" data-cmd="z">左转<span class="key">z</span></div>
+        <div class="btn move" data-cmd="i">快左<span class="key">i</span></div>
+        <div class="btn move" data-cmd="j">快右<span class="key">j</span></div>
+      </div>
+    </div>
+    <div class="group">
+      <div class="group-title">升降 / 爬楼 / 波浪 / 横移</div>
+      <div class="grid three">
+        <div class="btn move" data-cmd="k">抬升<span class="key">k</span></div>
+        <div class="btn move" data-cmd="h">下降<span class="key">h</span></div>
+        <div class="btn move" data-cmd="l">爬楼1<span class="key">l</span></div>
+        <div class="btn move" data-cmd="m">爬楼2<span class="key">m</span></div>
+        <div class="btn move" data-cmd="n">爬楼3<span class="key">n</span></div>
+        <div class="btn move" data-cmd="o">波浪前<span class="key">o</span></div>
+        <div class="btn move" data-cmd="p">波浪后<span class="key">p</span></div>
+        <div class="btn move" data-cmd="w">左移<span class="key">w</span></div>
+        <div class="btn move" data-cmd="F">右移<span class="key">F</span></div>
+      </div>
+    </div>
+    <div class="group">
+      <div class="group-title">机械臂 (抓取 / 搬运)</div>
+      <div class="grid three">
+        <div class="btn arm" data-cmd="q">抓取1<span class="key">q</span></div>
+        <div class="btn arm" data-cmd="r">抓取2<span class="key">r</span></div>
+        <div class="btn arm" data-cmd="s">抓取3<span class="key">s</span></div>
+        <div class="btn arm" data-cmd="t">搬运1<span class="key">t</span></div>
+        <div class="btn arm" data-cmd="u">搬运2<span class="key">u</span></div>
+        <div class="btn arm" data-cmd="v">搬运3<span class="key">v</span></div>
+      </div>
+    </div>
+    <div class="group">
+      <div class="group-title">姿态</div>
+      <div class="grid three">
+        <div class="btn posture" data-cmd="c">站立<span class="key">c</span></div>
+        <div class="btn posture" data-cmd="d">收拢<span class="key">d</span></div>
+        <div class="btn posture" data-cmd="R">微调R<span class="key">R</span></div>
+      </div>
+    </div>
+    <div class="footer">
+      💡 连续运动指令（前进/转向等）发送一次即持续执行，直到发送新指令或 <span class="kbd">x</span> 急停。
+      自主模式下运动指令用于<b>切换巡逻方向</b>，传感器仍可中断。
+    </div>
+  </div>
+
+  <!-- ============ 右：数据回传 ============ -->
+  <div class="panel">
+    <h2>数据回传</h2>
+    <div class="status-cards">
+      <div class="card"><div class="label">当前模式</div><div class="value info" id="stMode">遥控</div></div>
+      <div class="card"><div class="label">最后指令</div><div class="value" id="stLast">—</div></div>
+      <div class="card"><div class="label">人体检测</div><div class="value" id="stHuman">—</div></div>
+      <div class="card"><div class="label">CO₂</div><div class="value" id="stCO2">—</div></div>
+      <div class="card"><div class="label">TVOC</div><div class="value" id="stTVOC">—</div></div>
+      <div class="card"><div class="label">气体报警</div><div class="value" id="stGas">正常</div></div>
+    </div>
+    <div class="terminal" id="term"></div>
+    <div class="footer">
+      回传来源：指令与遥测<b>走同一条 LoRa 链路（UART4, 115200）</b>。
+      机器人通过 LoRa 下行发回 <span class="kbd">recv X</span> 回声、热成像 <span class="kbd">YES/NO</span>、
+      气体 <span class="kbd">CO2: N ppm | TVOC: M ppb</span>、自主日志 <span class="kbd">[AUTO]</span> 等——
+      与你的<b>串口屏看到的数据完全一致</b>（串口屏就是这条下行链路的硬件显示器）。
+      键盘快捷键与按钮一致。
+    </div>
+  </div>
+</div>
+
+<script>
+const term = document.getElementById('term');
+const connDot = document.getElementById('connDot');
+const connText = document.getElementById('connText');
+const connectBtn = document.getElementById('connectBtn');
+const modeSel = document.getElementById('mode');
+const wsUrlInput = document.getElementById('wsUrl');
+const baudInput = document.getElementById('baud');
+
+modeSel.addEventListener('change', () => {
+  wsUrlInput.style.display = modeSel.value === 'ws' ? 'inline-block' : 'none';
+});
+
+let port = null, writer = null, reader = null, ws = null, readLoopActive = false;
+const enc = new TextEncoder(), dec = new TextDecoder();
+let buf = '';
+
+function log(text, cls = '') {
+  const div = document.createElement('div');
+  div.className = 'line ' + cls;
+  div.textContent = text;
+  term.appendChild(div);
+  term.scrollTop = term.scrollHeight;
+}
+
+function setStatus(id, text, cls) {
+  const el = document.getElementById(id);
+  el.textContent = text;
+  el.className = 'value ' + (cls || '');
+}
+
+// ---- 解析回传数据，更新状态卡片 ----
+function parseLine(line) {
+  const t = line.trim();
+  if (!t) return;
+  // 自主模式状态
+  if (t.includes('Autonomous ON') || t.includes('recv O')) { setStatus('stMode', '自主', 'good'); }
+  if (t.includes('Autonomous OFF') || t.includes('recv P')) { setStatus('stMode', '遥控', 'info'); }
+  if (t.startsWith('[AUTO]')) { log('[自主] ' + t, 'ok'); }
+  // 人体检测
+  if (t.includes('YES LEFT')) setStatus('stHuman', '有人·左', 'warn');
+  else if (t.includes('YES RIGHT')) setStatus('stHuman', '有人·右', 'warn');
+  else if (t.includes('YES CENTER')) setStatus('stHuman', '有人·中', 'warn');
+  else if (t === 'NO') setStatus('stHuman', '无人', 'good');
+  // 气体
+  const m = t.match(/CO2:\s*(\d+)\s*ppm\s*\|\s*TVOC:\s*(\d+)\s*ppb/);
+  if (m) {
+    const co2 = parseInt(m[1]), tvoc = parseInt(m[2]);
+    setStatus('stCO2', co2 + ' ppm', co2 > 600 ? 'bad' : 'good');
+    setStatus('stTVOC', tvoc + ' ppb', '');
+  }
+  if (t.includes('YES2')) setStatus('stGas', '⚠ 报警', 'bad');
+  if (t.includes('NO2')) setStatus('stGas', '正常', 'good');
+  if (t.includes('SGP30 I2C Error')) log('[气体] I2C 错误，检查接线', 'err');
+}
+
+function onData(chunk) {
+  buf += chunk;
+  let idx;
+  while ((idx = buf.indexOf('\n')) >= 0) {
+    let line = buf.slice(0, idx).replace(/\r$/, '');
+    buf = buf.slice(idx + 1);
+    parseLine(line);
+    if (!line.startsWith('[AUTO]')) log(line, '');
+  }
+}
+
+// ---- 发送 ----
+async function sendChar(ch) {
+  setStatus('stLast', ch, 'info');
+  log('» 发送: ' + ch, 'tx');
+  try {
+    if (modeSel.value === 'ws' && ws && ws.readyState === 1) {
+      ws.send(ch);
+    } else if (writer) {
+      await writer.write(enc.encode(ch));
+    }
+  } catch (e) { log('发送失败: ' + e.message, 'err'); }
+}
+
+// ---- Web Serial ----
+async function connectSerial() {
+  if (!navigator.serial) { alert('当前浏览器不支持 Web Serial，请改用 Chrome/Edge，或用 WebSocket 模式。'); return; }
+  port = await navigator.serial.requestPort();
+  await port.open({ baudRate: parseInt(baudInput.value) });
+  writer = port.writable.getWriter();
+  reader = port.readable.getReader();
+  connDot.classList.add('on'); connText.textContent = '已连接 (Serial)';
+  log('✓ 串口已打开 @ ' + baudInput.value, 'ok');
+  readLoopActive = true;
+  (async () => {
+    try {
+      while (readLoopActive) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        if (value) onData(dec.decode(value));
+      }
+    } catch (e) { log('读取结束: ' + e.message, 'err'); }
+  })();
+}
+
+// ---- WebSocket ----
+function connectWs() {
+  ws = new WebSocket(wsUrlInput.value);
+  ws.onopen = () => { connDot.classList.add('on'); connText.textContent = '已连接 (WS)'; log('✓ WebSocket 已连接', 'ok'); };
+  ws.onmessage = (ev) => onData(ev.data);
+  ws.onerror = () => log('WebSocket 错误', 'err');
+  ws.onclose = () => { connDot.classList.remove('on'); connText.textContent = '已断开'; log('WebSocket 断开', 'sys'); };
+}
+
+connectBtn.addEventListener('click', async () => {
+  if (connectBtn.textContent === '断开') {
+    readLoopActive = false;
+    if (reader) reader.cancel(); if (writer) writer.releaseLock();
+    if (ws) ws.close();
+    if (port) { await port.close(); port = null; }
+    connDot.classList.remove('on'); connText.textContent = '未连接'; connectBtn.textContent = '连接';
+    log('✕ 已断开', 'sys'); return;
+  }
+  try {
+    if (modeSel.value === 'ws') connectWs();
+    else await connectSerial();
+    connectBtn.textContent = '断开';
+  } catch (e) { log('连接失败: ' + e.message, 'err'); }
+});
+
+document.getElementById('clearBtn').addEventListener('click', () => { term.innerHTML = ''; });
+
+// ---- 按钮绑定 ----
+document.querySelectorAll('.btn[data-cmd]').forEach(b => {
+  b.addEventListener('click', () => sendChar(b.dataset.cmd));
+});
+
+// ---- 键盘快捷键 ----
+const keyMap = {};
+document.querySelectorAll('.btn[data-cmd]').forEach(b => { keyMap[b.dataset.cmd] = b; });
+window.addEventListener('keydown', (e) => {
+  if (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT') return;
+  const k = e.key;
+  if (keyMap[k]) { e.preventDefault(); keyMap[k].click(); }
+});
+
+log('就绪。点击「连接」选择 LoRa 串口（默认 115200）。指令与遥测走同一条链路，与你的串口屏数据一致。', 'sys');
+</script>
+</body>
+</html>
